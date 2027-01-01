@@ -43,6 +43,7 @@ jobs:
         run: |
           if [ -z "$KIT_READ_TOKEN" ]; then
             echo "::warning::KIT_READ_TOKEN is not set: kitsunium/studio is private, kit cannot be installed, the design was NOT checked"
+            echo "### Design NOT checked: no KIT_READ_TOKEN" >> "$GITHUB_STEP_SUMMARY"
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
