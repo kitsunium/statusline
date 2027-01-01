@@ -83,6 +83,11 @@ docs/adr           decisions the design's evidence points to
 
 ## Working here
 
+- Pull requests go to `develop`, as drafts, and are marked ready once finished: that
+  starts `quick.yml` (gofmt, vet, race tests, design). `main` moves only by a
+  promotion, where `ci.yml` adds the six builds and the parity oracle; before one,
+  `gh workflow run ci.yml --ref <branch>` runs them all
+  ([kodflow/post-commit](https://github.com/kodflow/post-commit/blob/main/flow/README.md)).
 - Every go build/test/vet through `~/.local/bin/lourd`.
 - `make test` (race), `make design` (kit gen -check, kit check), `kit test`
   (tests per component),
@@ -101,6 +106,6 @@ docs/adr           decisions the design's evidence points to
   authority (D7). Rerun it after `kit pin` and after bumping the CI's
   `KIT_VERSION`.
 - `kit test` judges regressions against the base branch's last report (the
-  `kit-test-report` artifact of the ci run on main).
+  `kit-test-report` artifact of the last `design.yml` run on main).
 - Test data is synthetic only: the repository is public.
 - Commits: conventional, author Kodflow, no AI attribution (post-commit gate).

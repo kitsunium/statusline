@@ -1,0 +1,82 @@
+# What quick.yml and ci.yml run, written once: gofmt, vet and the race tests for
+# both, the six builds and the parity oracle for a promotion alone.
+name: checks
+
+on:
+  workflow_call:
+    inputs:
+      full:
+        description: Also the builds for every system and the parity oracle.
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: vet
+        run: go vet ./...
+      - name: test (race)
+        run: go test -race -count=1 ./...
+      - name: no replace of a kitsunium module
+        run: "! grep -E '^replace .*github.com/kitsunium/' go.mod"
+      - name: never import the tool (D2, D17)
+        run: "! go list -deps ./... | grep -qE '^github.com/kitsunium/(platform|studio)'"
+
+  build:
+    if: ${{ inputs.full }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - {goos: linux, goarch: amd64}
+          - {goos: linux, goarch: arm64}
+          - {goos: darwin, goarch: amd64}
+          - {goos: darwin, goarch: arm64}
+          - {goos: windows, goarch: amd64}
+          - {goos: windows, goarch: arm64}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version-file: go.mod
+      - name: build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: go build -o /dev/null ./cmd/statusline
+
+  parity:
+    if: ${{ inputs.full }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version-file: go.mod
+      - name: build the binary and the harness
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/statusline" ./cmd/statusline
+          file "$RUNNER_TEMP/statusline" | grep -q 'statically linked' || { echo "::error::statusline is not static"; exit 1; }
+          (cd testdata/parity/harness && go build -o "$RUNNER_TEMP/harness" .)
+      - name: check against the legacy goldens
+        working-directory: testdata/parity/harness
+        run: '"$RUNNER_TEMP/harness" check -bin "$RUNNER_TEMP/statusline" -flavour current'
+      - name: latency, warm and cold (reported, not gated)
+        working-directory: testdata/parity/harness
+        run: |
+          "$RUNNER_TEMP/harness" latency -bin "$RUNNER_TEMP/statusline" -flavour current -runs 200 -scenario busy/default
+          "$RUNNER_TEMP/harness" latency -bin "$RUNNER_TEMP/statusline" -flavour current -cold -runs 100 -scenario busy/default
