@@ -63,7 +63,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id="$(gh run list -R "$GITHUB_REPOSITORY" -w design.yml -b main -s success -L 1 --json databaseId --jq '.[0].databaseId // empty')"
+          # gh refuses a workflow main does not hold yet: no baseline, as with no run.
+          id="$(gh run list -R "$GITHUB_REPOSITORY" -w design.yml -b main -s success -L 1 --json databaseId --jq '.[0].databaseId // empty')" || id=""
           if [ -n "$id" ] && gh run download "$id" -R "$GITHUB_REPOSITORY" -n kit-test-report -D "$RUNNER_TEMP/base"; then
             echo "BASE_REPORT=$RUNNER_TEMP/base/kit-test.json" >> "$GITHUB_ENV"
           else
